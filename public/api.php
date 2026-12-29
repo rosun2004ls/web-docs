@@ -1,0 +1,188 @@
+<?php
+/**
+ * web-docs —— PHP 后端（平替有道云笔记的自托管 Markdown 文档）
+ *
+ * 兼容 PHP 5.6 / 7.x / 8.x，无第三方依赖。
+ * 每篇文档 = 上级目录 docs/ 下的一个 .md 文件。
+ *
+ * 接口（与前端 app.js 约定一致）：
+ *   GET    /api/docs?search=关键字   列出全部文档（可按标题/内容过滤）
+ *   GET    /api/docs/{name}          读取单篇文档
+ *   POST   /api/docs                 新建或覆盖保存，JSON：{name, content}
+ *   DELETE /api/docs/{name}          删除文档
+ */
+
+error_reporting(E_ALL & ~E_DEPRECATED & ~E_NOTICE);
+
+define('DOCS_DIR', dirname(__DIR__) . DIRECTORY_SEPARATOR . 'docs');
+
+if (!is_dir(DOCS_DIR)) {
+    @mkdir(DOCS_DIR, 0755, true);
+}
+
+// ---------- 工具函数 ----------
+
+function wd_json($status, $data)
+{
+    http_response_code($status);
+    header('Content-Type: application/json; charset=utf-8');
+    header('Cache-Control: no-store');
+    echo json_encode($data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+    exit;
+}
+
+function wd_input()
+{
+    $raw = file_get_contents('php://input');
+    $payload = json_decode($raw, true);
+    if (!is_array($payload)) {
+        $payload = array();
+    }
+    return $payload;
+}
+
+/** 清洗文档名：去掉文件系统非法字符与首尾空格/点，阻止目录穿越。 */
+function wd_sanitize_name($raw)
+{
+    if (!is_string($raw)) {
+        return '';
+    }
+    $name = trim($raw);
+    $name = str_replace(array('\\', '/', ':', '*', '?', '"', '<', '>', '|'), ' ', $name);
+    $name = trim($name, " \t\n\r\0.");
+    if ($name === '' || $name === '.' || $name === '..') {
+        return '';
+    }
+    return $name;
+}
+
+/** 由文档名得到 docs 下的绝对路径，并校验不越出 docs 目录。 */
+function wd_resolve_file($name)
+{
+    $docsDir = DOCS_DIR;
+    $file = $docsDir . DIRECTORY_SEPARATOR . $name . '.md';
+    $realDir = realpath($docsDir);
+    if ($realDir === false) {
+        return null;
+    }
+    $realFile = realpath($file);
+    if ($realFile !== false) {
+        if (strpos($realFile, $realDir . DIRECTORY_SEPARATOR) !== 0) {
+            return null;
+        }
+    } else {
+        // 文件尚不存在时，校验构造出的父目录仍在 docs 内
+        $parent = realpath(dirname($file));
+        if ($parent !== $realDir) {
+            return null;
+        }
+    }
+    return $file;
+}
+
+function wd_list_docs($keyword)
+{
+    $docs = array();
+    $items = scandir(DOCS_DIR);
+    if ($items === false) {
+        return $docs;
+    }
+    foreach ($items as $f) {
+        if ($f === '.' || $f === '..') {
+            continue;
+        }
+        $full = DOCS_DIR . DIRECTORY_SEPARATOR . $f;
+        if (!is_file($full)) {
+            continue;
+        }
+        if (substr($f, -3) !== '.md') {
+            continue;
+        }
+        $title = substr($f, 0, -3);
+        $text = file_get_contents($full);
+        $preview = '';
+        foreach (preg_split('/\r?\n/', $text) as $line) {
+            $line = trim($line);
+            if ($line !== '') {
+                $preview = trim(preg_replace('/^#+\s*/', '', $line));
+                break;
+            }
+        }
+        $docs[] = array(
+            'name'      => $title,
+            'updatedAt' => gmdate('c', filemtime($full)),
+            'size'      => filesize($full),
+            'preview'   => mb_substr($preview, 0, 120, 'UTF-8'),
+        );
+    }
+    usort($docs, function ($a, $b) {
+        return strcmp($b['updatedAt'], $a['updatedAt']);
+    });
+    if ($keyword !== '') {
+        $kw = mb_strtolower($keyword, 'UTF-8');
+        $docs = array_filter($docs, function ($d) use ($kw) {
+            return mb_strtolower($d['name'], 'UTF-8') === $kw
+                || mb_strpos(mb_strtolower($d['name'], 'UTF-8'), $kw) !== false
+                || mb_strpos(mb_strtolower($d['preview'], 'UTF-8'), $kw) !== false;
+        });
+        $docs = array_values($docs);
+    }
+    return $docs;
+}
+
+// ---------- 路由 ----------
+
+$uri  = parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH);
+$parts = array_values(array_filter(explode('/', $uri)));
+// $parts[0] == 'api'
+$method = isset($_SERVER['REQUEST_METHOD']) ? $_SERVER['REQUEST_METHOD'] : 'GET';
+
+// GET /api/docs
+if ($method === 'GET' && isset($parts[1]) && $parts[1] === 'docs' && count($parts) === 2) {
+    $kw = isset($_GET['search']) ? trim($_GET['search']) : '';
+    wd_json(200, array('docs' => wd_list_docs($kw)));
+}
+
+// GET /api/docs/{name}
+if ($method === 'GET' && isset($parts[1]) && $parts[1] === 'docs' && count($parts) === 3) {
+    $name = urldecode($parts[2]);
+    $file = wd_resolve_file(wd_sanitize_name($name));
+    if ($file === null || !file_exists($file)) {
+        wd_json(404, array('error' => '文档不存在'));
+    }
+    wd_json(200, array('name' => $name, 'content' => file_get_contents($file)));
+}
+
+// POST /api/docs  新建 / 覆盖保存
+if ($method === 'POST' && isset($parts[1]) && $parts[1] === 'docs' && count($parts) === 2) {
+    $payload = wd_input();
+    $name = wd_sanitize_name(isset($payload['name']) ? $payload['name'] : '');
+    if ($name === '') {
+        wd_json(400, array('error' => '文档名不能为空且不能含 \\ / : * ? " < > | 等字符'));
+    }
+    $content = isset($payload['content']) && is_string($payload['content']) ? $payload['content'] : '';
+    $file = wd_resolve_file($name);
+    if ($file === null) {
+        wd_json(400, array('error' => '非法的文档名'));
+    }
+    $len = file_put_contents($file, $content);
+    if ($len === false) {
+        wd_json(500, array('error' => '写入磁盘失败，请检查 docs 目录权限'));
+    }
+    wd_json(200, array('ok' => true, 'name' => $name));
+}
+
+// DELETE /api/docs/{name}
+if ($method === 'DELETE' && isset($parts[1]) && $parts[1] === 'docs' && count($parts) === 3) {
+    $name = urldecode($parts[2]);
+    $file = wd_resolve_file(wd_sanitize_name($name));
+    if ($file === null || !file_exists($file)) {
+        wd_json(404, array('error' => '文档不存在'));
+    }
+    if (!@unlink($file)) {
+        wd_json(500, array('error' => '删除失败，请检查 docs 目录权限'));
+    }
+    wd_json(200, array('ok' => true, 'name' => $name));
+}
+
+wd_json(404, array('error' => '接口不存在'));
