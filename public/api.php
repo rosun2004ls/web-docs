@@ -14,6 +14,11 @@
 
 error_reporting(E_ALL & ~E_DEPRECATED & ~E_NOTICE);
 
+// 统一内部编码为 UTF-8，避免 mbstring 默认 ISO-8859-1 导致隐式转码
+if (function_exists('mb_internal_encoding')) {
+    mb_internal_encoding('UTF-8');
+}
+
 define('DOCS_DIR', dirname(__DIR__) . DIRECTORY_SEPARATOR . 'docs');
 define('WD_IS_WIN', strtoupper(substr(PHP_OS, 0, 3)) === 'WIN');
 
@@ -339,6 +344,7 @@ if ($method === 'GET' && isset($parts[1]) && $parts[1] === 'docs' && count($part
 if ($method === 'POST' && isset($parts[1]) && $parts[1] === 'docs' && count($parts) === 2) {
     $payload = wd_input();
     $name = wd_sanitize_name(isset($payload['name']) ? $payload['name'] : '');
+    $name = wd_to_utf8($name);
     if ($name === '') {
         wd_json(400, array('error' => '文档名不能为空且不能含 \\ / : * ? " < > | 等字符'));
     }
