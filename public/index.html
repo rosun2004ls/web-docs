@@ -7,42 +7,58 @@
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
-  <aside class="sidebar">
-    <div class="brand">
-      <span class="logo">📝</span>
-      <span class="brand-name">web-docs</span>
-    </div>
-    <div class="toolbar">
-      <input id="search" type="search" placeholder="搜索标题 / 内容…" autocomplete="off" />
-      <button id="btn-new" class="primary" title="新建文档">＋ 新建</button>
-    </div>
-    <ul id="doc-list" class="doc-list"></ul>
-    <div id="doc-count" class="count"></div>
-  </aside>
+  <!-- 登录视图 -->
+  <div id="login-view" class="login-wrap">
+    <form id="login-card" class="login-card">
+      <div class="login-logo">📝</div>
+      <h1 class="login-title">web-docs</h1>
+      <input id="login-user" type="text" placeholder="账号" autocomplete="username" />
+      <input id="login-pass" type="password" placeholder="密码" autocomplete="current-password" />
+      <div id="login-error" class="login-error hidden"></div>
+      <button id="login-btn" type="submit" class="primary login-btn">登 录</button>
+    </form>
+  </div>
 
-  <main class="main">
-    <header class="main-bar">
-      <input id="doc-title" class="title-input" placeholder="文档标题" />
-      <div class="actions">
-        <button id="btn-edit" class="ghost">编辑</button>
-        <button id="btn-save" class="primary hidden">保存</button>
-        <button id="btn-delete" class="danger">删除</button>
-        <button id="btn-back" class="ghost hidden">返回列表</button>
+  <!-- 主应用（登录后显示） -->
+  <div id="app" class="app hidden">
+    <aside class="sidebar">
+      <div class="brand">
+        <span class="logo">📝</span>
+        <span class="brand-name">web-docs</span>
+        <button id="btn-logout" class="ghost logout-btn" title="退出登录">退出</button>
       </div>
-    </header>
+      <div class="toolbar">
+        <input id="search" type="search" placeholder="搜索标题 / 内容…" autocomplete="off" />
+        <button id="btn-new" class="primary" title="新建文档">＋ 新建</button>
+      </div>
+      <ul id="doc-list" class="doc-list"></ul>
+      <div id="doc-count" class="count"></div>
+    </aside>
 
-    <!-- 阅读视图 -->
-    <section id="view-pane" class="pane">
-      <article id="rendered" class="rendered"></article>
-    </section>
+    <main class="main">
+      <header class="main-bar">
+        <input id="doc-title" class="title-input" placeholder="文档标题" />
+        <div class="actions">
+          <button id="btn-edit" class="ghost">编辑</button>
+          <button id="btn-save" class="primary hidden">保存</button>
+          <button id="btn-delete" class="danger">删除</button>
+          <button id="btn-back" class="ghost hidden">返回列表</button>
+        </div>
+      </header>
 
-    <!-- 编辑视图 -->
-    <section id="edit-pane" class="pane hidden">
-      <textarea id="editor" spellcheck="false" placeholder="在此编写 Markdown…"></textarea>
-    </section>
+      <!-- 阅读视图 -->
+      <section id="view-pane" class="pane">
+        <article id="rendered" class="rendered"></article>
+      </section>
 
-    <div id="toast" class="toast hidden"></div>
-  </main>
+      <!-- 编辑视图 -->
+      <section id="edit-pane" class="pane hidden">
+        <textarea id="editor" spellcheck="false" placeholder="在此编写 Markdown…"></textarea>
+      </section>
+
+      <div id="toast" class="toast hidden"></div>
+    </main>
+  </div>
 
   <script src="markdown.js"></script>
   <script src="app.js"></script>

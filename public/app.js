@@ -26,6 +26,14 @@ const els = {
   btnDelete: $('btn-delete'),
   btnBack: $('btn-back'),
   toast: $('toast'),
+  app: $('app'),
+  loginView: $('login-view'),
+  loginCard: $('login-card'),
+  loginUser: $('login-user'),
+  loginPass: $('login-pass'),
+  loginError: $('login-error'),
+  loginBtn: $('login-btn'),
+  btnLogout: $('btn-logout'),
 };
 
 // ---------- 工具 ----------
@@ -50,8 +58,75 @@ async function api(path, options = {}) {
     ...options,
   });
   const data = await resp.json().catch(() => ({}));
+  if (resp.status === 401) handleUnauthorized();
   if (!resp.ok) throw new Error(data.error || `请求失败 (${resp.status})`);
   return data;
+}
+
+// ---------- 登录 / 退出 ----------
+
+function showApp() {
+  els.loginView.classList.add('hidden');
+  els.app.classList.remove('hidden');
+}
+
+function showLogin() {
+  els.app.classList.add('hidden');
+  els.loginView.classList.remove('hidden');
+  els.loginPass.value = '';
+  els.loginError.classList.add('hidden');
+  els.loginUser.focus();
+}
+
+function handleUnauthorized() {
+  showLogin();
+}
+
+function setLoginError(msg) {
+  els.loginError.textContent = msg;
+  els.loginError.classList.remove('hidden');
+}
+
+async function checkAuth() {
+  try {
+    const data = await api('/api/me');
+    if (data.authed) {
+      showApp();
+      await loadList();
+    } else {
+      showLogin();
+    }
+  } catch (err) {
+    showLogin();
+  }
+}
+
+async function doLogin(e) {
+  e.preventDefault();
+  const u = els.loginUser.value.trim();
+  const p = els.loginPass.value;
+  if (!u || !p) return setLoginError('请输入账号和密码');
+  try {
+    await api('/api/login', {
+      method: 'POST',
+      body: JSON.stringify({ username: u, password: p }),
+    });
+    showApp();
+    await loadList();
+  } catch (err) {
+    setLoginError(err.message);
+  }
+}
+
+async function doLogout() {
+  try {
+    await api('/api/logout', { method: 'POST' });
+  } catch (err) {
+    /* 忽略退出接口异常 */
+  }
+  state.current = null;
+  state.docs = [];
+  showLogin();
 }
 
 // ---------- 列表 ----------
@@ -175,6 +250,8 @@ els.btnEdit.addEventListener('click', showEdit);
 els.btnSave.addEventListener('click', saveDoc);
 els.btnDelete.addEventListener('click', deleteDoc);
 els.btnBack.addEventListener('click', () => { showView(); loadList(); });
+els.loginCard.addEventListener('submit', doLogin);
+els.btnLogout.addEventListener('click', doLogout);
 
 let searchTimer;
 els.search.addEventListener('input', () => {
@@ -194,5 +271,5 @@ document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && state.editing) showView();
 });
 
-// 初始加载
-loadList();
+// 初始加载：先校验登录态
+checkAuth();

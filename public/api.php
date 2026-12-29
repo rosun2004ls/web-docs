@@ -17,6 +17,15 @@ error_reporting(E_ALL & ~E_DEPRECATED & ~E_NOTICE);
 define('DOCS_DIR', dirname(__DIR__) . DIRECTORY_SEPARATOR . 'docs');
 define('WD_IS_WIN', strtoupper(substr(PHP_OS, 0, 3)) === 'WIN');
 
+// ---------- 登录账号（上线前务必修改成自己的强密码） ----------
+define('WD_AUTH_USER', 'admin');
+define('WD_AUTH_PASS', 'admin123');
+
+// 启动 Session（用于保存登录态）
+if (session_status() === PHP_SESSION_NONE) {
+    session_start();
+}
+
 if (!is_dir(DOCS_DIR)) {
     @mkdir(DOCS_DIR, 0755, true);
 }
@@ -60,6 +69,20 @@ function wd_input()
         $payload = array();
     }
     return $payload;
+}
+
+/** 登录态判断 */
+function wd_is_logged_in()
+{
+    return !empty($_SESSION['wd_auth']);
+}
+
+/** 未登录直接返回 401 */
+function wd_require_auth()
+{
+    if (!wd_is_logged_in()) {
+        wd_json(401, array('error' => '未登录或登录已过期'));
+    }
 }
 
 /** 清洗文档名：去掉文件系统非法字符与首尾空格/点，阻止目录穿越。 */
@@ -158,6 +181,34 @@ $uri  = parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH);
 $parts = array_values(array_filter(explode('/', $uri)));
 // $parts[0] == 'api'
 $method = isset($_SERVER['REQUEST_METHOD']) ? $_SERVER['REQUEST_METHOD'] : 'GET';
+
+// POST /api/login  登录
+if ($method === 'POST' && isset($parts[1]) && $parts[1] === 'login' && count($parts) === 2) {
+    $p = wd_input();
+    $u = isset($p['username']) ? (string)$p['username'] : '';
+    $pw = isset($p['password']) ? (string)$p['password'] : '';
+    if (hash_equals(WD_AUTH_USER, $u) && hash_equals(WD_AUTH_PASS, $pw)) {
+        session_regenerate_id(true);
+        $_SESSION['wd_auth'] = true;
+        wd_json(200, array('ok' => true));
+    }
+    wd_json(401, array('error' => '账号或密码错误'));
+}
+
+// POST /api/logout  退出登录
+if ($method === 'POST' && isset($parts[1]) && $parts[1] === 'logout' && count($parts) === 2) {
+    $_SESSION = array();
+    session_destroy();
+    wd_json(200, array('ok' => true));
+}
+
+// GET /api/me  查询当前登录态
+if ($method === 'GET' && isset($parts[1]) && $parts[1] === 'me' && count($parts) === 2) {
+    wd_json(200, array('authed' => wd_is_logged_in()));
+}
+
+// 其余接口一律需要登录
+wd_require_auth();
 
 // GET /api/docs
 if ($method === 'GET' && isset($parts[1]) && $parts[1] === 'docs' && count($parts) === 2) {

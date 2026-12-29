@@ -85,11 +85,12 @@ curl http://127.0.0.1/api/docs
 
 ## 八、安全建议（公网部署必看）
 
-当前项目**没有内置登录鉴权**，任何人拿到地址都能增删改文档。公网部署建议至少做其一：
+项目已内置账号密码登录（Session 鉴权），但默认密码 `admin123` 必须先改掉：
 
-1. **Nginx Basic Auth**（最简单）：在 `location /` 加 `auth_basic`，用 `htpasswd` 生成账号密码。
-2. **安全组白名单**：只放行你自己的 IP。
-3. 后续可在 `api.php` 加登录态 / Token 校验，或接阿里云 WAF。
+1. 编辑 `public/api.php` 顶部的 `WD_AUTH_USER` / `WD_AUTH_PASS`，换成自己的强密码。
+2. 确认 PHP-FPM 用户（`www-data`）对 Session 目录可写（默认 `/var/lib/php/sessions`，一般无需额外处理）。
+3. 公网仍建议叠加：安全组只放行常用 IP；有条件再上 HTTPS（见下节），避免 Session Cookie 明文传输。
+4. 如需更高安全性，可再加 Nginx Basic Auth 或阿里云 WAF。
 
 ## 九、可选：HTTPS（域名 + Let's Encrypt）
 

@@ -9,6 +9,7 @@
 - ✏️ 浏览器内新建、编辑 Markdown
 - 💾 保存到服务器磁盘（一个文档一个 `.md` 文件，纯文本可直接备份）
 - 🗑️ 删除文档
+- 🔐 账号密码登录（Session 鉴权，未登录无法访问文档接口）
 - 📱 电脑 / 手机浏览器自适应
 - 🔌 后端零第三方依赖，前端纯静态、断网可用
 
@@ -23,8 +24,9 @@ cd web-docs
 # 2. 启动内置服务器（端口 8000，可自行改）
 php -S 0.0.0.0:8000 router.php
 
-# 3. 浏览器打开
+# 3. 浏览器打开，先登录
 #    http://localhost:8000
+#    默认账号 admin / 密码 admin123（上线前务必在 public/api.php 顶部修改）
 ```
 
 无需 Composer，无需构建。
@@ -51,10 +53,15 @@ web-docs/
 
 | 方法   | 路径                | 说明                            |
 | ------ | ------------------- | ------------------------------- |
-| GET    | `/api/docs`         | 列出全部文档；`?search=关键字`  |
-| GET    | `/api/docs/{name}`  | 读取单篇文档内容                |
-| POST   | `/api/docs`         | 新建或覆盖保存（JSON：`name`, `content`） |
-| DELETE | `/api/docs/{name}`  | 删除文档                        |
+| POST   | `/api/login`        | 登录，JSON：`username`, `password` |
+| POST   | `/api/logout`       | 退出登录                        |
+| GET    | `/api/me`          | 查询当前登录态                  |
+| GET    | `/api/docs`         | 列出全部文档；`?search=关键字`（需登录） |
+| GET    | `/api/docs/{name}`  | 读取单篇文档内容（需登录）       |
+| POST   | `/api/docs`         | 新建或覆盖保存（需登录，JSON：`name`, `content`） |
+| DELETE | `/api/docs/{name}`  | 删除文档（需登录）              |
+
+除 `login / logout / me` 外，其余接口未登录一律返回 `401`。
 
 示例：
 
@@ -79,7 +86,7 @@ curl -X DELETE http://localhost:8000/api/docs/我的笔记
 ## 说明与限制
 
 - 文档名不支持 `\ / : * ? " < > |` 等文件系统非法字符；服务端已做路径穿越防护。
-- 当前为单人本地 / 内网使用，**未做登录鉴权**；公网部署请在 Nginx 层加 Basic Auth 或访问白名单。
+- 登录账号在 `public/api.php` 顶部的 `WD_AUTH_USER` / `WD_AUTH_PASS`，**公网部署前务必改成强密码**；Session 依赖服务器可写的 Session 目录。
 - Markdown 渲染器为内置简化版，覆盖常用语法；如需 GFM 全量语法（任务列表、脚注等）可自行替换渲染库。
 
 ## 许可
