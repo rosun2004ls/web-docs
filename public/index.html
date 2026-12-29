@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>web-docs · 我的 Markdown 笔记</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <aside class="sidebar">
+    <div class="brand">
+      <span class="logo">📝</span>
+      <span class="brand-name">web-docs</span>
+    </div>
+    <div class="toolbar">
+      <input id="search" type="search" placeholder="搜索标题 / 内容…" autocomplete="off" />
+      <button id="btn-new" class="primary" title="新建文档">＋ 新建</button>
+    </div>
+    <ul id="doc-list" class="doc-list"></ul>
+    <div id="doc-count" class="count"></div>
+  </aside>
+
+  <main class="main">
+    <header class="main-bar">
+      <input id="doc-title" class="title-input" placeholder="文档标题" />
+      <div class="actions">
+        <button id="btn-edit" class="ghost">编辑</button>
+        <button id="btn-save" class="primary hidden">保存</button>
+        <button id="btn-delete" class="danger">删除</button>
+        <button id="btn-back" class="ghost hidden">返回列表</button>
+      </div>
+    </header>
+
+    <!-- 阅读视图 -->
+    <section id="view-pane" class="pane">
+      <article id="rendered" class="rendered"></article>
+    </section>
+
+    <!-- 编辑视图 -->
+    <section id="edit-pane" class="pane hidden">
+      <textarea id="editor" spellcheck="false" placeholder="在此编写 Markdown…"></textarea>
+    </section>
+
+    <div id="toast" class="toast hidden"></div>
+  </main>
+
+  <script src="markdown.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
