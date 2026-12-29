@@ -15,9 +15,30 @@
 error_reporting(E_ALL & ~E_DEPRECATED & ~E_NOTICE);
 
 define('DOCS_DIR', dirname(__DIR__) . DIRECTORY_SEPARATOR . 'docs');
+define('WD_IS_WIN', strtoupper(substr(PHP_OS, 0, 3)) === 'WIN');
 
 if (!is_dir(DOCS_DIR)) {
     @mkdir(DOCS_DIR, 0755, true);
+}
+
+/** 把可能是 GBK/CP936 的字节规范化为 UTF-8（已是 UTF-8 则原样返回）。 */
+function wd_to_utf8($s)
+{
+    if ($s === '' || mb_check_encoding($s, 'UTF-8')) {
+        return $s;
+    }
+    $t = mb_convert_encoding($s, 'UTF-8', array('GBK', 'CP936', 'BIG5'));
+    return ($t === false || $t === '') ? $s : $t;
+}
+
+/** 把 UTF-8 文档名转成文件系统可用的编码（仅 Windows 中文区需要 GBK 往返）。 */
+function wd_to_fs($s)
+{
+    if (!WD_IS_WIN) {
+        return $s;
+    }
+    $t = mb_convert_encoding($s, 'GBK', 'UTF-8');
+    return ($t === false || $t === '') ? $s : $t;
 }
 
 // ---------- 工具函数 ----------
@@ -61,7 +82,7 @@ function wd_resolve_file($name)
 {
     $docsDir = DOCS_DIR;
     $name = preg_replace('/\.md$/i', '', $name);
-    $file = $docsDir . DIRECTORY_SEPARATOR . $name . '.md';
+    $file = $docsDir . DIRECTORY_SEPARATOR . wd_to_fs($name) . '.md';
     $realDir = realpath($docsDir);
     if ($realDir === false) {
         return null;
@@ -99,8 +120,8 @@ function wd_list_docs($keyword)
         if (substr($f, -3) !== '.md') {
             continue;
         }
-        $title = substr($f, 0, -3);
-        $text = file_get_contents($full);
+        $title = wd_to_utf8(substr($f, 0, -3));
+        $text = wd_to_utf8(file_get_contents($full));
         $preview = '';
         foreach (preg_split('/\r?\n/', $text) as $line) {
             $line = trim($line);
@@ -151,7 +172,7 @@ if ($method === 'GET' && isset($parts[1]) && $parts[1] === 'docs' && count($part
     if ($file === null || !file_exists($file)) {
         wd_json(404, array('error' => '文档不存在'));
     }
-    wd_json(200, array('name' => $name, 'content' => file_get_contents($file)));
+    wd_json(200, array('name' => $name, 'content' => wd_to_utf8(file_get_contents($file))));
 }
 
 // POST /api/docs  新建 / 覆盖保存

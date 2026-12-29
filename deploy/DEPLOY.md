@@ -67,6 +67,8 @@ sudo systemctl reload nginx
 
 之后通过 `http://服务器公网IP`（80 端口）访问即可。
 
+> 配置里已用 `alias` 把 `docs/` 下的 `images/`、`attachments/`、`我的资源/` 等素材目录对外提供；若你的素材放在别的子目录，在 Nginx 里按同样方式补一条 `location` 即可。`.md` 文档本身不走静态下载，只能经 API 读取。
+
 ## 六、验证
 
 ```bash

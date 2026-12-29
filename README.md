@@ -40,9 +40,12 @@ web-docs/
 │   ├── app.js           # 前端交互
 │   ├── markdown.js      # 极简 Markdown 渲染器
 │   └── api.php          # 后端 REST API
-├── docs/                # 所有笔记文档（每篇一个 .md，在 Web 根目录之外）
+├── docs/                # 运行时笔记（每篇一个 .md，本地数据，已被 .gitignore 排除）
+├── examples/            # 示例文档（入库参考）
 └── README.md
 ```
+
+> `docs/` 是个人笔记与附件的存放目录，默认不纳入 Git 版本库；公开仓库请勿提交含账号、密码、密钥等敏感信息的笔记。
 
 ## HTTP API
 
