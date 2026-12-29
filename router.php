@@ -58,8 +58,8 @@ if (is_file($file)) {
     return true;
 }
 
-// 文档附件（图片 / 视频 / PDF / 压缩包 / 表格等）：从 docs/ 目录提供，排除 .md
-$assetExt = array('png', 'jpg', 'jpeg', 'gif', 'svg', 'webp', 'ico', 'mp4', 'pdf', 'zip', 'rar', 'xls', 'xlsx', 'csv', 'html', 'json');
+// 文档附件（图片 / 视频 / PDF / 压缩包 / 表格等）：从 docs/ 目录提供；文档 .html 不走静态下载，只能经 API 读取
+$assetExt = array('png', 'jpg', 'jpeg', 'gif', 'svg', 'webp', 'ico', 'mp4', 'pdf', 'zip', 'rar', 'xls', 'xlsx', 'csv', 'json');
 $ext = strtolower(pathinfo($path, PATHINFO_EXTENSION));
 if (in_array($ext, $assetExt, true)) {
     $realDocs = realpath(__DIR__ . '/docs');

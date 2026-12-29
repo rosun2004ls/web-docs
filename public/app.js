@@ -7,9 +7,16 @@ const $ = (id) => document.getElementById(id);
 const state = {
   docs: [],          // 文档列表
   current: null,     // 当前文档名
-  editing: false,   // 是否处于编辑态
-  dirty: false,
+  editing: false,    // 是否处于编辑态
+  dirty: false,      // 是否有未保存改动
+  saving: false,     // 是否正在保存（避免并发重复提交）
+  loading: false,    // 是否正在程序化载入正文（屏蔽触发的 text-change）
+  content: '',       // 当前正文（HTML）
+  quill: null,       // Quill 实例
 };
+
+let autoSaveTimer = null;
+const AUTO_SAVE_DELAY = 800;
 
 const els = {
   search: $('search'),
@@ -34,11 +41,14 @@ const els = {
   loginError: $('login-error'),
   loginBtn: $('login-btn'),
   btnLogout: $('btn-logout'),
-  btnUploadImg: $('btn-upload-img'),
-  btnUploadAtt: $('btn-upload-att'),
   fileImg: $('file-img'),
   fileAtt: $('file-att'),
-  uploadHint: $('upload-hint'),
+  btnAttachment: $('btn-attachment'),
+  btnTheme: $('btn-theme'),
+  confirmModal: $('confirm-modal'),
+  confirmMsg: $('confirm-msg'),
+  confirmOk: $('confirm-ok'),
+  confirmCancel: $('confirm-cancel'),
 };
 
 // ---------- 工具 ----------
@@ -50,11 +60,68 @@ function toast(msg, ms = 1800) {
   toast._t = setTimeout(() => els.toast.classList.add('hidden'), ms);
 }
 
+// ---------- 主题（深色/浅色） ----------
+function applyTheme(t) {
+  document.documentElement.setAttribute('data-theme', t);
+  els.btnTheme.textContent = t === 'dark' ? '☀️' : '🌙';
+}
+function initTheme() {
+  const saved = localStorage.getItem('wd-theme');
+  applyTheme(saved === 'dark' ? 'dark' : 'light');
+}
+function toggleTheme() {
+  const cur = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+  localStorage.setItem('wd-theme', cur);
+  applyTheme(cur);
+}
+
+// ---------- 居中确认弹窗 ----------
+function confirmDialog(msg) {
+  return new Promise((resolve) => {
+    els.confirmMsg.textContent = msg;
+    els.confirmModal.classList.remove('hidden');
+    const onOk = () => close(true);
+    const onCancel = () => close(false);
+    const onOverlay = (e) => { if (e.target === els.confirmModal) close(false); };
+    const close = (v) => {
+      els.confirmModal.classList.add('hidden');
+      els.confirmOk.removeEventListener('click', onOk);
+      els.confirmCancel.removeEventListener('click', onCancel);
+      els.confirmModal.removeEventListener('click', onOverlay);
+      resolve(v);
+    };
+    els.confirmOk.addEventListener('click', onOk);
+    els.confirmCancel.addEventListener('click', onCancel);
+    els.confirmModal.addEventListener('click', onOverlay);
+  });
+}
+
+/** 调度一次防抖自动保存（静默，不弹提示）。 */
+function scheduleAutoSave() {
+  clearTimeout(autoSaveTimer);
+  autoSaveTimer = setTimeout(() => { flushSave(); }, AUTO_SAVE_DELAY);
+}
+
+/** 离开/切换前立即把未保存改动静默落盘；无改动或正在保存则直接返回。 */
+async function flushSave() {
+  if (!state.dirty || state.saving) return;
+  await saveDoc({ silent: true });
+}
+
 function fmtTime(iso) {
   if (!iso) return '';
   const d = new Date(iso);
   const p = (n) => String(n).padStart(2, '0');
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
+}
+
+/** 归一化 HTML：压缩空白、转义实体、去掉空段落，用于判断“内容是否真的变了”。 */
+function normalizeHTML(html) {
+  return (html || '')
+    .replace(/&nbsp;/g, ' ')
+    .replace(/<br\s*\/?>/gi, '')
+    .replace(/<p>\s*<\/p>/gi, '')
+    .replace(/\s+/g, '');
 }
 
 async function api(path, options = {}) {
@@ -99,12 +166,18 @@ async function checkAuth() {
     if (data.authed) {
       showApp();
       await loadList();
+      await openFirst();
     } else {
       showLogin();
     }
   } catch (err) {
     showLogin();
   }
+}
+
+/** 列表加载后默认打开第一篇。 */
+async function openFirst() {
+  if (state.docs.length) await openDoc(state.docs[0].name);
 }
 
 async function doLogin(e) {
@@ -119,12 +192,14 @@ async function doLogin(e) {
     });
     showApp();
     await loadList();
+    await openFirst();
   } catch (err) {
     setLoginError(err.message);
   }
 }
 
 async function doLogout() {
+  await flushSave();
   try {
     await api('/api/logout', { method: 'POST' });
   } catch (err) {
@@ -135,40 +210,91 @@ async function doLogout() {
   showLogin();
 }
 
-// ---------- 图片 / 附件上传 ----------
+// ---------- Quill 富文本编辑器 ----------
 
-function insertAtCursor(text) {
-  const ta = els.editor;
-  const s = ta.selectionStart != null ? ta.selectionStart : ta.value.length;
-  const e = ta.selectionEnd != null ? ta.selectionEnd : s;
-  const before = ta.value.slice(0, s);
-  const after = ta.value.slice(e);
-  ta.value = before + text + after;
-  ta.focus();
-  const pos = s + text.length;
-  ta.selectionStart = ta.selectionEnd = pos;
-  state.dirty = true;
+function initQuill() {
+  if (state.quill) return state.quill;
+  state.quill = new Quill('#editor', {
+    theme: 'snow',
+    placeholder: '在此输入正文，支持加粗、标题、颜色、对齐、图片、附件等…',
+    modules: { toolbar: '#toolbar' },
+  });
+  state.quill.root.setAttribute('spellcheck', 'false');
+  const toolbar = state.quill.getModule('toolbar');
+  toolbar.addHandler('image', onImageClick);
+  state.quill.on('text-change', () => {
+    if (state.loading) return;
+    state.dirty = true;
+    scheduleAutoSave();
+  });
+  return state.quill;
 }
 
-async function uploadFile(file, kind) {
+function quillHTML() {
+  return state.quill ? state.quill.root.innerHTML : state.content;
+}
+
+let loadTimer = null;
+
+function setQuillHTML(html) {
+  if (!state.quill) return;
+  state.loading = true;
+  if (loadTimer) { clearTimeout(loadTimer); loadTimer = null; }
+  state.quill.root.innerHTML = html || '';
+  // Quill 的 text-change 可能在载入后异步触发，延迟再放开 loading，避免把载入误判成改动
+  loadTimer = setTimeout(() => { state.loading = false; loadTimer = null; }, 150);
+}
+
+function insertHtmlAtCursor(html) {
+  const range = state.quill.getSelection(true);
+  const index = range ? range.index : state.quill.getLength();
+  state.quill.clipboard.dangerouslyPasteHTML(index, html);
+}
+
+function insertImage(url) {
+  const range = state.quill.getSelection(true);
+  const index = range ? range.index : state.quill.getLength();
+  state.quill.insertEmbed(index, 'image', url, 'user');
+}
+
+function onImageClick() {
+  els.fileImg.click();
+}
+
+async function uploadToServer(file) {
+  const fd = new FormData();
+  fd.append('file', file, file.name || undefined);
+  return await api('/api/upload', { method: 'POST', body: fd });
+}
+
+els.fileImg.addEventListener('change', async (e) => {
+  const file = e.target.files[0];
+  e.target.value = '';
   if (!file) return;
-  els.uploadHint.textContent = '上传中…';
   try {
-    const fd = new FormData();
-    fd.append('file', file);
-    const data = await api('/api/upload', { method: 'POST', body: fd });
-    const label = data.name || file.name;
-    const link = kind === 'image'
-      ? `![${label}](${data.url})`
-      : `[${label}](${data.url})`;
-    insertAtCursor('\n' + link + '\n');
-    els.uploadHint.textContent = '';
-    toast('已插入 ' + label);
+    const data = await uploadToServer(file);
+    insertImage(data.url);
+    toast('图片已插入');
   } catch (err) {
-    els.uploadHint.textContent = '';
     toast(err.message);
   }
-}
+});
+
+els.fileAtt.addEventListener('change', async (e) => {
+  const file = e.target.files[0];
+  e.target.value = '';
+  if (!file) return;
+  try {
+    const data = await uploadToServer(file);
+    const label = data.name || file.name || '附件';
+    insertHtmlAtCursor(`<a href="${data.url}" target="_blank" rel="noopener noreferrer">${label}</a>`);
+    toast('附件已插入 ' + label);
+  } catch (err) {
+    toast(err.message);
+  }
+});
+
+els.btnAttachment.addEventListener('click', () => els.fileAtt.click());
 
 // ---------- 列表 ----------
 
@@ -189,6 +315,7 @@ function renderList() {
   for (const doc of state.docs) {
     const li = document.createElement('li');
     li.className = 'doc-item' + (doc.name === state.current ? ' active' : '');
+    li.dataset.name = doc.name;
     li.innerHTML = `
       <div class="item-name"></div>
       <div class="item-preview"></div>
@@ -201,16 +328,38 @@ function renderList() {
   }
 }
 
+/** 在已有文档名中选一个不重复的默认名：已存在则在后面加序号（未命名、未命名 2、未命名 3…）。 */
+function uniqueName(base) {
+  const existing = new Set(state.docs.map((d) => d.name));
+  if (!existing.has(base)) return base;
+  let i = 2;
+  while (existing.has(`${base} ${i}`)) i++;
+  return `${base} ${i}`;
+}
+
+/** 仅刷新列表里的当前高亮，避免切换文档时整列表重建。 */
+function refreshActive() {
+  [...els.list.children].forEach((li) => {
+    li.classList.toggle('active', li.dataset.name === state.current);
+  });
+}
+
 // ---------- 打开 / 渲染 ----------
 
 async function openDoc(name) {
+  await flushSave();
   const data = await api('/api/docs/' + encodeURIComponent(name));
   state.current = name;
-  state.editing = false;
+  state.editing = true;
+  state.content = data.content || '';
+  state.dirty = false;
   els.title.value = data.name;
-  els.editor.value = data.content;
-  showView();
-  renderList();
+  showEdit();
+  refreshActive();
+}
+
+function renderView() {
+  els.rendered.innerHTML = state.content;
 }
 
 function showView() {
@@ -221,61 +370,98 @@ function showView() {
   els.btnSave.classList.add('hidden');
   els.btnBack.classList.add('hidden');
   els.btnDelete.classList.remove('hidden');
-  els.rendered.innerHTML = renderMarkdown(els.editor.value);
+  renderView();
 }
 
 function showEdit() {
   state.editing = true;
+  initQuill();
+  setQuillHTML(state.content);
   els.viewPane.classList.add('hidden');
   els.editPane.classList.remove('hidden');
   els.btnEdit.classList.add('hidden');
   els.btnSave.classList.remove('hidden');
   els.btnBack.classList.remove('hidden');
   els.btnDelete.classList.remove('hidden');
-  els.editor.focus();
+  state.quill.focus();
 }
 
 // ---------- 新建 / 保存 / 删除 ----------
 
-function newDoc() {
-  const name = prompt('请输入新文档标题：');
-  if (name === null) return;
-  const clean = name.trim();
-  if (!clean) return toast('标题不能为空');
-  state.current = null;
-  els.title.value = clean;
-  els.editor.value = '';
-  showEdit();
-  els.editor.focus();
-}
-
-async function saveDoc() {
-  const name = els.title.value.trim();
-  if (!name) return toast('文档标题不能为空');
-  const content = els.editor.value;
+async function newDoc() {
+  await flushSave();
+  const name = uniqueName('未命名');
+  const content = '<p><br></p>';
+  state.saving = true;
   try {
     await api('/api/docs', {
       method: 'POST',
       body: JSON.stringify({ name, content }),
     });
     state.current = name;
-    toast('已保存 ✅');
+    state.content = content;
+    state.dirty = false;
+    state.saving = false;
+    state.editing = true;
+    els.title.value = name;
+    setQuillHTML(content);
+    showEdit();
     await loadList();
-    showView();
   } catch (err) {
+    state.saving = false;
+    toast(err.message);
+  }
+}
+
+async function saveDoc(opts = {}) {
+  const silent = !!opts.silent;
+  const name = els.title.value.trim();
+  if (!name) {
+    if (!silent) toast('文档标题不能为空');
+    return;
+  }
+  const content = quillHTML();
+  // 与载入快照比对（归一化后比较）：标题、正文都没变化则不写盘，避免刷新修改时间
+  if (name === state.current && normalizeHTML(content) === normalizeHTML(state.content)) {
+    state.dirty = false;
+    return;
+  }
+  if (state.saving) return;        // 正在保存则跳过，避免并发重复提交
+  state.saving = true;
+  const oldName = state.current;
+  try {
+    await api('/api/docs', {
+      method: 'POST',
+      body: JSON.stringify({ name, content }),
+    });
+    // 改名：新文件写入成功后，删除旧标题对应的旧文件，避免留下一堆前缀副本
+    if (oldName && oldName !== name) {
+      await api('/api/docs/' + encodeURIComponent(oldName), { method: 'DELETE' }).catch(() => {});
+    }
+    state.current = name;
+    state.content = content;
+    state.dirty = false;
+    state.saving = false;
+    if (!silent) toast('已保存 ✅');
+    await loadList();
+  } catch (err) {
+    state.saving = false;
     toast(err.message);
   }
 }
 
 async function deleteDoc() {
   if (!state.current) return toast('当前没有可删除的文档');
-  if (!confirm(`确定删除文档「${state.current}」吗？此操作不可恢复。`)) return;
+  const ok = await confirmDialog(`确定删除文档「${state.current}」吗？此操作不可恢复。`);
+  if (!ok) return;
   try {
     await api('/api/docs/' + encodeURIComponent(state.current), { method: 'DELETE' });
     toast('已删除');
     state.current = null;
+    state.content = '';
+    state.dirty = false;
     els.title.value = '';
-    els.editor.value = '';
+    setQuillHTML('');
     els.rendered.innerHTML = '';
     await loadList();
     showView();
@@ -290,19 +476,14 @@ els.btnNew.addEventListener('click', newDoc);
 els.btnEdit.addEventListener('click', showEdit);
 els.btnSave.addEventListener('click', saveDoc);
 els.btnDelete.addEventListener('click', deleteDoc);
-els.btnBack.addEventListener('click', () => { showView(); loadList(); });
+els.btnTheme.addEventListener('click', toggleTheme);
+els.btnBack.addEventListener('click', async () => {
+  await flushSave();
+  showView();
+  loadList();
+});
 els.loginCard.addEventListener('submit', doLogin);
 els.btnLogout.addEventListener('click', doLogout);
-els.btnUploadImg.addEventListener('click', () => els.fileImg.click());
-els.btnUploadAtt.addEventListener('click', () => els.fileAtt.click());
-els.fileImg.addEventListener('change', (e) => {
-  uploadFile(e.target.files[0], 'image');
-  e.target.value = '';
-});
-els.fileAtt.addEventListener('change', (e) => {
-  uploadFile(e.target.files[0], 'att');
-  e.target.value = '';
-});
 
 let searchTimer;
 els.search.addEventListener('input', () => {
@@ -310,8 +491,9 @@ els.search.addEventListener('input', () => {
   searchTimer = setTimeout(loadList, 200);
 });
 
+// 标题只标记改动；改名在失焦（或手动保存/切换）时提交，避免每敲一个字就另存出一个副本
 els.title.addEventListener('input', () => { state.dirty = true; });
-els.editor.addEventListener('input', () => { state.dirty = true; });
+els.title.addEventListener('blur', () => { flushSave(); });
 
 // 快捷键：Ctrl/Cmd + S 保存
 document.addEventListener('keydown', (e) => {
@@ -322,5 +504,6 @@ document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && state.editing) showView();
 });
 
-// 初始加载：先校验登录态
+// 初始加载：先恢复主题，再校验登录态
+initTheme();
 checkAuth();

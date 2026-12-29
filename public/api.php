@@ -1,9 +1,9 @@
 <?php
 /**
- * web-docs —— PHP 后端（平替有道云笔记的自托管 Markdown 文档）
+ * web-docs —— PHP 后端（平替有道云笔记的自托管富文本文档）
  *
  * 兼容 PHP 5.6 / 7.x / 8.x，无第三方依赖。
- * 每篇文档 = 上级目录 docs/ 下的一个 .md 文件。
+ * 每篇文档 = 上级目录 docs/ 下的一个 .html 文件（Quill 富文本输出 HTML）。
  *
  * 接口（与前端 app.js 约定一致）：
  *   GET    /api/docs?search=关键字   列出全部文档（可按标题/内容过滤）
@@ -100,29 +100,50 @@ function wd_sanitize_name($raw)
     return $name;
 }
 
-/** 由文档名得到 docs 下的绝对路径，并校验不越出 docs 目录。 */
+/** 由文档名得到 docs 下的绝对路径，并校验不越出 docs 目录。富文本内容一律存为 .html。 */
 function wd_resolve_file($name)
 {
     $docsDir = DOCS_DIR;
-    $name = preg_replace('/\.md$/i', '', $name);
-    $file = $docsDir . DIRECTORY_SEPARATOR . wd_to_fs($name) . '.md';
+    $name = preg_replace('/\.html$/i', '', $name);
+    $candidate = $docsDir . DIRECTORY_SEPARATOR . wd_to_fs($name);
+    $file = $candidate . '.html';
+    $realFile = realpath($file);
     $realDir = realpath($docsDir);
+    if ($realDir !== false && $realFile !== false && strpos($realFile, $realDir . DIRECTORY_SEPARATOR) !== 0) {
+        return null;
+    }
+    // 文件尚不存在：校验父目录仍在 docs 内
     if ($realDir === false) {
         return null;
     }
-    $realFile = realpath($file);
-    if ($realFile !== false) {
-        if (strpos($realFile, $realDir . DIRECTORY_SEPARATOR) !== 0) {
-            return null;
-        }
-    } else {
-        // 文件尚不存在时，校验构造出的父目录仍在 docs 内
-        $parent = realpath(dirname($file));
-        if ($parent !== $realDir) {
-            return null;
-        }
+    $parent = realpath(dirname($file));
+    if ($parent !== $realDir) {
+        return null;
     }
     return $file;
+}
+
+/** 从正文提取纯文本摘要：HTML 去标签，统一压缩空白。 */
+function wd_preview_text($text)
+{
+    $t = strip_tags($text);
+    $t = html_entity_decode($t, ENT_QUOTES, 'UTF-8');
+    $t = preg_replace('/[#>*`~|_-]/', ' ', $t);
+    $t = preg_replace('/\s+/', ' ', $t);
+    return trim($t);
+}
+
+/** 归一化 HTML：解码实体、去掉 <br>/空段落、压缩空白，用于判断正文是否真的变化。 */
+function wd_norm_html($s)
+{
+    if ($s === null) {
+        return '';
+    }
+    $s = html_entity_decode($s, ENT_QUOTES, 'UTF-8');
+    $s = preg_replace('/<br\s*\/?>/i', '', $s);
+    $s = preg_replace('/<p>\s*<\/p>/i', '', $s);
+    $s = preg_replace('/\s+/', '', $s);
+    return $s;
 }
 
 function wd_list_docs($keyword)
@@ -140,19 +161,13 @@ function wd_list_docs($keyword)
         if (!is_file($full)) {
             continue;
         }
-        if (substr($f, -3) !== '.md') {
+        $ext = strtolower(pathinfo($f, PATHINFO_EXTENSION));
+        if ($ext !== 'html') {
             continue;
         }
-        $title = wd_to_utf8(substr($f, 0, -3));
+        $title = wd_to_utf8(substr($f, 0, -(strlen($ext) + 1)));
         $text = wd_to_utf8(file_get_contents($full));
-        $preview = '';
-        foreach (preg_split('/\r?\n/', $text) as $line) {
-            $line = trim($line);
-            if ($line !== '') {
-                $preview = trim(preg_replace('/^#+\s*/', '', $line));
-                break;
-            }
-        }
+        $preview = wd_preview_text($text);
         $docs[] = array(
             'name'      => $title,
             'updatedAt' => gmdate('c', filemtime($full)),
@@ -195,8 +210,23 @@ function wd_handle_upload()
         wd_json(400, array('error' => '文件超过 10MB 限制'));
     }
 
-    $origBase = basename(isset($_FILES['file']['name']) ? (string)$_FILES['file']['name'] : 'file');
+    $origBase = basename(isset($_FILES['file']['name']) && $_FILES['file']['name'] !== '' ? (string)$_FILES['file']['name'] : 'file');
     $ext = strtolower(pathinfo($origBase, PATHINFO_EXTENSION));
+    // 文件名缺扩展名（如剪贴板粘贴的图片）时，按 MIME 推断
+    if ($ext === '') {
+        $mimeMap = array(
+            'image/png' => 'png', 'image/jpeg' => 'jpg', 'image/gif' => 'gif',
+            'image/webp' => 'webp', 'application/pdf' => 'pdf',
+            'application/zip' => 'zip', 'application/x-rar-compressed' => 'rar',
+            'application/vnd.ms-excel' => 'xls',
+            'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' => 'xlsx',
+            'text/csv' => 'csv', 'video/mp4' => 'mp4',
+        );
+        $mime = isset($_FILES['file']['type']) ? strtolower((string)$_FILES['file']['type']) : '';
+        if (isset($mimeMap[$mime])) {
+            $ext = $mimeMap[$mime];
+        }
+    }
 
     $images = array('png', 'jpg', 'jpeg', 'gif', 'webp');
     $attach = array('pdf', 'zip', 'rar', 'xls', 'xlsx', 'csv', 'mp4');
@@ -284,7 +314,7 @@ if ($method === 'GET' && isset($parts[1]) && $parts[1] === 'docs' && count($part
     if ($file === null || !file_exists($file)) {
         wd_json(404, array('error' => '文档不存在'));
     }
-    wd_json(200, array('name' => $name, 'content' => wd_to_utf8(file_get_contents($file))));
+    wd_json(200, array('name' => $name, 'format' => 'html', 'content' => wd_to_utf8(file_get_contents($file))));
 }
 
 // POST /api/docs  新建 / 覆盖保存
@@ -299,9 +329,13 @@ if ($method === 'POST' && isset($parts[1]) && $parts[1] === 'docs' && count($par
     if ($file === null) {
         wd_json(400, array('error' => '非法的文档名'));
     }
-    $len = file_put_contents($file, $content);
-    if ($len === false) {
-        wd_json(500, array('error' => '写入磁盘失败，请检查 docs 目录权限'));
+    $existing = file_exists($file) ? file_get_contents($file) : null;
+    // 内容与磁盘等价（归一化后一致）时不写盘，避免刷新修改时间、把文档顶到列表顶部
+    if ($existing === null || wd_norm_html($existing) !== wd_norm_html($content)) {
+        $len = file_put_contents($file, $content);
+        if ($len === false) {
+            wd_json(500, array('error' => '写入磁盘失败，请检查 docs 目录权限'));
+        }
     }
     wd_json(200, array('ok' => true, 'name' => $name));
 }

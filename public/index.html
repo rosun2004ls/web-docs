@@ -3,17 +3,19 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>web-docs · 我的 Markdown 笔记</title>
+  <title>web-docs · 我的笔记</title>
+  <link rel="stylesheet" href="lib/quill/quill.core.css" />
+  <link rel="stylesheet" href="lib/quill/quill.snow.css" />
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
-  <!-- 登录视图 -->
-  <div id="login-view" class="login-wrap">
+  <!-- 登录视图（初始隐藏，校验登录态后再决定显示哪个界面，避免已登录用户刷新时闪一下登录页） -->
+  <div id="login-view" class="login-wrap hidden">
     <form id="login-card" class="login-card">
       <div class="login-logo">📝</div>
       <h1 class="login-title">web-docs</h1>
-      <input id="login-user" type="text" placeholder="账号" autocomplete="username" />
-      <input id="login-pass" type="password" placeholder="密码" autocomplete="current-password" />
+      <input id="login-user" type="text" placeholder="账号" autocomplete="username" spellcheck="false" />
+      <input id="login-pass" type="password" placeholder="密码" autocomplete="current-password" spellcheck="false" />
       <div id="login-error" class="login-error hidden"></div>
       <button id="login-btn" type="submit" class="primary login-btn">登 录</button>
     </form>
@@ -25,6 +27,7 @@
       <div class="brand">
         <span class="logo">📝</span>
         <span class="brand-name">web-docs</span>
+        <button id="btn-theme" class="ghost theme-btn" title="切换深色模式">🌙</button>
         <button id="btn-logout" class="ghost logout-btn" title="退出登录">退出</button>
       </div>
       <div class="toolbar">
@@ -37,7 +40,7 @@
 
     <main class="main">
       <header class="main-bar">
-        <input id="doc-title" class="title-input" placeholder="文档标题" />
+        <input id="doc-title" class="title-input" placeholder="文档标题" spellcheck="false" autocomplete="off" />
         <div class="actions">
           <button id="btn-edit" class="ghost">编辑</button>
           <button id="btn-save" class="primary hidden">保存</button>
@@ -51,14 +54,39 @@
         <article id="rendered" class="rendered"></article>
       </section>
 
-      <!-- 编辑视图 -->
+      <!-- 编辑视图（Quill 富文本接管） -->
       <section id="edit-pane" class="pane hidden">
-        <div class="edit-toolbar">
-          <button id="btn-upload-img" type="button" class="ghost" title="插入图片">🖼 图片</button>
-          <button id="btn-upload-att" type="button" class="ghost" title="插入附件">📎 附件</button>
-          <span id="upload-hint" class="upload-hint"></span>
+        <div id="toolbar" class="ql-toolbar">
+          <select class="ql-header">
+            <option value="1">标题 1</option>
+            <option value="2">标题 2</option>
+            <option value="3">标题 3</option>
+            <option selected>正文</option>
+          </select>
+          <select class="ql-font"></select>
+          <select class="ql-size"></select>
+          <button class="ql-bold"></button>
+          <button class="ql-italic"></button>
+          <button class="ql-underline"></button>
+          <button class="ql-strike"></button>
+          <select class="ql-color"></select>
+          <select class="ql-background"></select>
+          <button class="ql-script" value="sub"></button>
+          <button class="ql-script" value="super"></button>
+          <select class="ql-align"></select>
+          <button class="ql-list" value="ordered"></button>
+          <button class="ql-list" value="bullet"></button>
+          <button class="ql-list" value="check"></button>
+          <button class="ql-blockquote"></button>
+          <button class="ql-code-block"></button>
+          <button class="ql-indent" value="-1"></button>
+          <button class="ql-indent" value="+1"></button>
+          <button class="ql-link"></button>
+          <button class="ql-image"></button>
+          <button id="btn-attachment" type="button" title="插入附件">📎</button>
+          <button class="ql-clean"></button>
         </div>
-        <textarea id="editor" spellcheck="false" placeholder="在此编写 Markdown…"></textarea>
+        <div id="editor"></div>
         <input id="file-img" type="file" accept="image/png,image/jpeg,image/gif,image/webp" hidden />
         <input id="file-att" type="file" accept=".pdf,.zip,.rar,.xls,.xlsx,.csv,.mp4" hidden />
       </section>
@@ -67,7 +95,19 @@
     </main>
   </div>
 
-  <script src="markdown.js"></script>
+  <!-- 居中确认弹窗（删除等危险操作） -->
+  <div id="confirm-modal" class="modal-overlay hidden">
+    <div class="modal-dialog">
+      <div class="modal-title">确认操作</div>
+      <div id="confirm-msg" class="modal-msg"></div>
+      <div class="modal-actions">
+        <button id="confirm-cancel" class="ghost">取消</button>
+        <button id="confirm-ok" class="danger">删除</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="lib/quill/quill.min.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

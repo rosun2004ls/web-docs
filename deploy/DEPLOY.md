@@ -1,6 +1,6 @@
 # web-docs 阿里云部署指南（Nginx + PHP-FPM）
 
-> 自托管 Markdown 笔记，PHP 后端、零第三方依赖。
+> 自托管富文本笔记，PHP 后端、零第三方依赖。
 >
 > **老旧系统（Ubuntu 14.04 等 EOL 系统）**：请改用 [DEPLOY-ubuntu1404.md](./DEPLOY-ubuntu1404.md)（PHP 5.6 / php5-fpm）。
 
@@ -69,7 +69,7 @@ sudo systemctl reload nginx
 
 之后通过 `http://服务器公网IP`（80 端口）访问即可。
 
-> 配置里已用 `alias` 把 `docs/` 下的 `images/`、`attachments/`、`我的资源/` 等素材目录对外提供；若你的素材放在别的子目录，在 Nginx 里按同样方式补一条 `location` 即可。`.md` 文档本身不走静态下载，只能经 API 读取。
+> 配置里已用 `alias` 把 `docs/` 下的 `images/`、`attachments/`、`我的资源/` 等素材目录对外提供；若你的素材放在别的子目录，在 Nginx 里按同样方式补一条 `location` 即可。`.html` 文档本身不走静态下载，只能经 API 读取。
 
 ## 六、验证
 
@@ -81,7 +81,7 @@ curl http://127.0.0.1/api/docs
 
 ## 七、目录与持久化说明
 
-- 所有笔记存在 `/opt/web-docs/docs/` 下，一篇一个 `.md` 文件。
+- 所有笔记存在 `/opt/web-docs/docs/` 下，一篇一个 `.html` 文件。
 - **备份**：定期打包 `docs/` 目录（可挂 OSS / 自动快照）。
 - 更新代码：`git pull` 即可，`docs/` 里的笔记不受影响（不要把 docs 加入 .gitignore）。
 
