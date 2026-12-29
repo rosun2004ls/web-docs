@@ -18,6 +18,11 @@ const state = {
 let autoSaveTimer = null;
 const AUTO_SAVE_DELAY = 800;
 
+// 图片拖拽缩放相关
+let resizedImg = null;        // 当前选中的图片
+let resizeHandle = null;      // 右下角拖拽控制点
+let imgDrag = null;           // 拖拽过程状态
+
 const els = {
   search: $('search'),
   list: $('doc-list'),
@@ -29,7 +34,6 @@ const els = {
   editPane: $('edit-pane'),
   btnNew: $('btn-new'),
   btnEdit: $('btn-edit'),
-  btnSave: $('btn-save'),
   btnDelete: $('btn-delete'),
   btnBack: $('btn-back'),
   toast: $('toast'),
@@ -227,11 +231,21 @@ function initQuill() {
     state.dirty = true;
     scheduleAutoSave();
   });
+  // 点中图片显示拖拽控制点，点别处取消选中
+  els.editor.addEventListener('click', (e) => {
+    const img = e.target && e.target.closest ? e.target.closest('img') : null;
+    if (img) selectImage(img); else clearImageSelection();
+  });
+  state.quill.root.addEventListener('scroll', positionResizeHandle);
+  window.addEventListener('resize', positionResizeHandle);
   return state.quill;
 }
 
 function quillHTML() {
-  return state.quill ? state.quill.root.innerHTML : state.content;
+  if (!state.quill) return state.content;
+  const clone = state.quill.root.cloneNode(true);
+  clone.querySelectorAll('img.img-selected').forEach(i => i.classList.remove('img-selected'));
+  return clone.innerHTML;
 }
 
 let loadTimer = null;
@@ -239,8 +253,10 @@ let loadTimer = null;
 function setQuillHTML(html) {
   if (!state.quill) return;
   state.loading = true;
+  clearImageSelection();
   if (loadTimer) { clearTimeout(loadTimer); loadTimer = null; }
   state.quill.root.innerHTML = html || '';
+  state.quill.root.querySelectorAll('img.img-selected').forEach(i => i.classList.remove('img-selected'));
   // Quill 的 text-change 可能在载入后异步触发，延迟再放开 loading，避免把载入误判成改动
   loadTimer = setTimeout(() => { state.loading = false; loadTimer = null; }, 150);
 }
@@ -255,6 +271,73 @@ function insertImage(url) {
   const range = state.quill.getSelection(true);
   const index = range ? range.index : state.quill.getLength();
   state.quill.insertEmbed(index, 'image', url, 'user');
+}
+
+// ---------- 图片拖拽缩放 ----------
+
+function ensureResizeHandle() {
+  if (resizeHandle) return;
+  resizeHandle = document.createElement('div');
+  resizeHandle.className = 'img-resize-handle';
+  resizeHandle.addEventListener('pointerdown', onHandleDown);
+  els.editPane.appendChild(resizeHandle);
+}
+
+function positionResizeHandle() {
+  if (!resizedImg || !resizeHandle) return;
+  const rect = resizedImg.getBoundingClientRect();
+  const pane = els.editPane.getBoundingClientRect();
+  resizeHandle.style.left = (rect.right - pane.left - 7) + 'px';
+  resizeHandle.style.top = (rect.bottom - pane.top - 7) + 'px';
+}
+
+function selectImage(img) {
+  if (resizedImg === img) return;
+  clearImageSelection();
+  resizedImg = img;
+  img.classList.add('img-selected');
+  ensureResizeHandle();
+  resizeHandle.classList.remove('hidden');
+  positionResizeHandle();
+}
+
+function clearImageSelection() {
+  if (resizedImg) resizedImg.classList.remove('img-selected');
+  resizedImg = null;
+  if (resizeHandle) resizeHandle.classList.add('hidden');
+}
+
+function onHandleDown(e) {
+  if (!resizedImg) return;
+  e.preventDefault();
+  e.stopPropagation();
+  const startX = e.clientX;
+  const startW = resizedImg.getBoundingClientRect().width;
+  const maxW = els.editor.clientWidth;
+  imgDrag = { startX, startW, maxW };
+  resizeHandle.setPointerCapture(e.pointerId);
+  resizeHandle.addEventListener('pointermove', onHandleMove);
+  resizeHandle.addEventListener('pointerup', onHandleUp);
+}
+
+function onHandleMove(e) {
+  if (!imgDrag || !resizedImg) return;
+  let w = imgDrag.startW + (e.clientX - imgDrag.startX);
+  w = Math.max(60, Math.min(imgDrag.maxW, w));
+  resizedImg.style.width = w + 'px';
+  resizedImg.style.height = 'auto';
+  positionResizeHandle();
+}
+
+function onHandleUp() {
+  if (imgDrag) {
+    imgDrag = null;
+    state.dirty = true;
+    scheduleAutoSave();
+  }
+  resizeHandle.removeEventListener('pointermove', onHandleMove);
+  resizeHandle.removeEventListener('pointerup', onHandleUp);
+  positionResizeHandle();
 }
 
 function onImageClick() {
@@ -364,10 +447,10 @@ function renderView() {
 
 function showView() {
   state.editing = false;
+  clearImageSelection();
   els.viewPane.classList.remove('hidden');
   els.editPane.classList.add('hidden');
   els.btnEdit.classList.remove('hidden');
-  els.btnSave.classList.add('hidden');
   els.btnBack.classList.add('hidden');
   els.btnDelete.classList.remove('hidden');
   renderView();
@@ -380,7 +463,6 @@ function showEdit() {
   els.viewPane.classList.add('hidden');
   els.editPane.classList.remove('hidden');
   els.btnEdit.classList.add('hidden');
-  els.btnSave.classList.remove('hidden');
   els.btnBack.classList.remove('hidden');
   els.btnDelete.classList.remove('hidden');
   state.quill.focus();
@@ -474,7 +556,6 @@ async function deleteDoc() {
 
 els.btnNew.addEventListener('click', newDoc);
 els.btnEdit.addEventListener('click', showEdit);
-els.btnSave.addEventListener('click', saveDoc);
 els.btnDelete.addEventListener('click', deleteDoc);
 els.btnTheme.addEventListener('click', toggleTheme);
 els.btnBack.addEventListener('click', async () => {

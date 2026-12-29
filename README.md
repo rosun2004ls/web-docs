@@ -84,8 +84,8 @@ curl -X DELETE http://localhost:8000/api/docs/我的笔记
 
 ## 部署
 
-- 现代系统（Ubuntu 22.04/24.04 等）：见 [`deploy/DEPLOY.md`](./deploy/DEPLOY.md)（Nginx + PHP-FPM）。
-- Ubuntu 14.04 老旧系统：见 [`deploy/DEPLOY-ubuntu1404.md`](./deploy/DEPLOY-ubuntu1404.md)（PHP 5.6/5-fpm）。
+- 本地调试：`php -S 0.0.0.0:8000 router.php`。
+- 线上：Nginx + PHP-FPM，站点根目录指向 `public/`，`/api/*` 走 pathinfo 交给 `public/api.php`，素材目录 `docs/images`、`docs/attachments` 用 alias 提供。
 
 ## 说明与限制
 

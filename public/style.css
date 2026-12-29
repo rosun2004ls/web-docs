@@ -153,7 +153,16 @@ body {
 }
 .title-input:focus { border-color: var(--border); background: var(--bg); }
 
-.actions { display: flex; gap: 8px; }
+.actions { display: flex; gap: 8px; align-items: center; }
+
+button.icon-btn {
+  padding: 8px 10px;
+  font-size: 15px;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
 
 button {
   font-size: 14px;
@@ -282,6 +291,25 @@ button.ghost { background: var(--panel); }
   display: flex;
   flex-direction: column;
   padding: 0;
+  position: relative;
+}
+
+/* 图片选中态与右下角拖拽控制点 */
+#editor img.img-selected {
+  outline: 2px solid var(--primary);
+  outline-offset: 1px;
+}
+.img-resize-handle {
+  position: absolute;
+  width: 14px;
+  height: 14px;
+  background: var(--primary);
+  border: 2px solid var(--panel);
+  border-radius: 4px;
+  cursor: nwse-resize;
+  z-index: 20;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
+  touch-action: none;
 }
 
 #toolbar {

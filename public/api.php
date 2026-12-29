@@ -2,7 +2,7 @@
 /**
  * web-docs —— PHP 后端（平替有道云笔记的自托管富文本文档）
  *
- * 兼容 PHP 5.6 / 7.x / 8.x，无第三方依赖。
+ * 兼容 PHP 5.5 / 5.6 / 7.x / 8.x，无第三方依赖。
  * 每篇文档 = 上级目录 docs/ 下的一个 .html 文件（Quill 富文本输出 HTML）。
  *
  * 接口（与前端 app.js 约定一致）：
@@ -16,6 +16,24 @@ error_reporting(E_ALL & ~E_DEPRECATED & ~E_NOTICE);
 
 define('DOCS_DIR', dirname(__DIR__) . DIRECTORY_SEPARATOR . 'docs');
 define('WD_IS_WIN', strtoupper(substr(PHP_OS, 0, 3)) === 'WIN');
+
+// 兼容 PHP 5.5：hash_equals 自 5.6 引入，旧版本缺失时补一个等值比较实现
+if (!function_exists('hash_equals')) {
+    function hash_equals($known, $user)
+    {
+        if (!is_string($known) || !is_string($user)) {
+            return false;
+        }
+        if (strlen($known) !== strlen($user)) {
+            return false;
+        }
+        $diff = 0;
+        for ($i = 0; $i < strlen($known); $i++) {
+            $diff |= ord($known[$i]) ^ ord($user[$i]);
+        }
+        return $diff === 0;
+    }
+}
 
 // ---------- 登录账号（上线前务必修改成自己的强密码） ----------
 define('WD_AUTH_USER', 'admin');
@@ -205,9 +223,9 @@ function wd_handle_upload()
         wd_json(400, array('error' => '上传失败，错误码 ' . $uploadErr));
     }
 
-    $maxSize = 10 * 1024 * 1024; // 10MB
+    $maxSize = 1000 * 1024 * 1024; // 10MB
     if ($_FILES['file']['size'] > $maxSize) {
-        wd_json(400, array('error' => '文件超过 10MB 限制'));
+        wd_json(400, array('error' => '文件超过 1000MB 限制'));
     }
 
     $origBase = basename(isset($_FILES['file']['name']) && $_FILES['file']['name'] !== '' ? (string)$_FILES['file']['name'] : 'file');
