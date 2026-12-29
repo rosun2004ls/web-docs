@@ -53,7 +53,14 @@
 
       <!-- 编辑视图 -->
       <section id="edit-pane" class="pane hidden">
+        <div class="edit-toolbar">
+          <button id="btn-upload-img" type="button" class="ghost" title="插入图片">🖼 图片</button>
+          <button id="btn-upload-att" type="button" class="ghost" title="插入附件">📎 附件</button>
+          <span id="upload-hint" class="upload-hint"></span>
+        </div>
         <textarea id="editor" spellcheck="false" placeholder="在此编写 Markdown…"></textarea>
+        <input id="file-img" type="file" accept="image/png,image/jpeg,image/gif,image/webp" hidden />
+        <input id="file-att" type="file" accept=".pdf,.zip,.rar,.xls,.xlsx,.csv,.mp4" hidden />
       </section>
 
       <div id="toast" class="toast hidden"></div>

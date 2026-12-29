@@ -175,6 +175,62 @@ function wd_list_docs($keyword)
     return $docs;
 }
 
+// ---------- 上传：图片 / 附件 ----------
+
+function wd_handle_upload()
+{
+    if (!isset($_FILES['file'])) {
+        wd_json(400, array('error' => '未收到上传文件'));
+    }
+    $uploadErr = (int)$_FILES['file']['error'];
+    if ($uploadErr !== UPLOAD_ERR_OK) {
+        if ($uploadErr === UPLOAD_ERR_INI_SIZE || $uploadErr === UPLOAD_ERR_FORM_SIZE) {
+            wd_json(400, array('error' => '文件超过服务器上传大小限制，请调大 PHP 的 upload_max_filesize 和 post_max_size'));
+        }
+        wd_json(400, array('error' => '上传失败，错误码 ' . $uploadErr));
+    }
+
+    $maxSize = 10 * 1024 * 1024; // 10MB
+    if ($_FILES['file']['size'] > $maxSize) {
+        wd_json(400, array('error' => '文件超过 10MB 限制'));
+    }
+
+    $origBase = basename(isset($_FILES['file']['name']) ? (string)$_FILES['file']['name'] : 'file');
+    $ext = strtolower(pathinfo($origBase, PATHINFO_EXTENSION));
+
+    $images = array('png', 'jpg', 'jpeg', 'gif', 'webp');
+    $attach = array('pdf', 'zip', 'rar', 'xls', 'xlsx', 'csv', 'mp4');
+
+    if (in_array($ext, $images, true)) {
+        $sub = 'images';
+        $prefix = 'img';
+    } elseif (in_array($ext, $attach, true)) {
+        $sub = 'attachments';
+        $prefix = 'att';
+    } else {
+        wd_json(400, array('error' => '不支持的文件类型：.' . $ext));
+    }
+
+    $dir = DOCS_DIR . DIRECTORY_SEPARATOR . $sub;
+    if (!is_dir($dir)) {
+        @mkdir($dir, 0755, true);
+    }
+
+    $rand = substr(md5(uniqid('', true) . mt_rand(1000, 9999)), 0, 8);
+    $saveName = $prefix . '_' . $rand . '.' . $ext;
+    $dest = $dir . DIRECTORY_SEPARATOR . wd_to_fs($saveName);
+
+    if (!move_uploaded_file($_FILES['file']['tmp_name'], $dest)) {
+        wd_json(500, array('error' => '保存失败，请检查目录权限'));
+    }
+
+    wd_json(200, array(
+        'ok'   => true,
+        'url'  => '/' . $sub . '/' . $saveName,
+        'name' => $origBase,
+    ));
+}
+
 // ---------- 路由 ----------
 
 $uri  = parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH);
@@ -209,6 +265,11 @@ if ($method === 'GET' && isset($parts[1]) && $parts[1] === 'me' && count($parts)
 
 // 其余接口一律需要登录
 wd_require_auth();
+
+// POST /api/upload  上传图片 / 附件（需登录）
+if ($method === 'POST' && isset($parts[1]) && $parts[1] === 'upload' && count($parts) === 2) {
+    wd_handle_upload();
+}
 
 // GET /api/docs
 if ($method === 'GET' && isset($parts[1]) && $parts[1] === 'docs' && count($parts) === 2) {

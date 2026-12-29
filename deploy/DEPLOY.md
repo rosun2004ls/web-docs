@@ -53,6 +53,8 @@ sudo chown -R www-data:www-data /opt/web-docs/docs
 sudo chmod -R 755 /opt/web-docs/docs
 ```
 
+> 上传图片 / 附件需要 `docs/images`、`docs/attachments` 可写；默认 PHP 上传上限较小（`upload_max_filesize=2M`、`post_max_size=8M`），要传大文件请在 `php.ini` 调大后重启 PHP-FPM。Nginx 侧可按需加大 `client_max_body_size`。
+
 ## 五、配置 Nginx
 
 ```bash

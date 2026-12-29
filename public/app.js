@@ -34,6 +34,11 @@ const els = {
   loginError: $('login-error'),
   loginBtn: $('login-btn'),
   btnLogout: $('btn-logout'),
+  btnUploadImg: $('btn-upload-img'),
+  btnUploadAtt: $('btn-upload-att'),
+  fileImg: $('file-img'),
+  fileAtt: $('file-att'),
+  uploadHint: $('upload-hint'),
 };
 
 // ---------- 工具 ----------
@@ -53,10 +58,11 @@ function fmtTime(iso) {
 }
 
 async function api(path, options = {}) {
-  const resp = await fetch(path, {
-    headers: { 'Content-Type': 'application/json' },
-    ...options,
-  });
+  const headers = {};
+  if (!(options.body instanceof FormData)) {
+    headers['Content-Type'] = 'application/json';
+  }
+  const resp = await fetch(path, { headers, ...options });
   const data = await resp.json().catch(() => ({}));
   if (resp.status === 401) handleUnauthorized();
   if (!resp.ok) throw new Error(data.error || `请求失败 (${resp.status})`);
@@ -127,6 +133,41 @@ async function doLogout() {
   state.current = null;
   state.docs = [];
   showLogin();
+}
+
+// ---------- 图片 / 附件上传 ----------
+
+function insertAtCursor(text) {
+  const ta = els.editor;
+  const s = ta.selectionStart != null ? ta.selectionStart : ta.value.length;
+  const e = ta.selectionEnd != null ? ta.selectionEnd : s;
+  const before = ta.value.slice(0, s);
+  const after = ta.value.slice(e);
+  ta.value = before + text + after;
+  ta.focus();
+  const pos = s + text.length;
+  ta.selectionStart = ta.selectionEnd = pos;
+  state.dirty = true;
+}
+
+async function uploadFile(file, kind) {
+  if (!file) return;
+  els.uploadHint.textContent = '上传中…';
+  try {
+    const fd = new FormData();
+    fd.append('file', file);
+    const data = await api('/api/upload', { method: 'POST', body: fd });
+    const label = data.name || file.name;
+    const link = kind === 'image'
+      ? `![${label}](${data.url})`
+      : `[${label}](${data.url})`;
+    insertAtCursor('\n' + link + '\n');
+    els.uploadHint.textContent = '';
+    toast('已插入 ' + label);
+  } catch (err) {
+    els.uploadHint.textContent = '';
+    toast(err.message);
+  }
 }
 
 // ---------- 列表 ----------
@@ -252,6 +293,16 @@ els.btnDelete.addEventListener('click', deleteDoc);
 els.btnBack.addEventListener('click', () => { showView(); loadList(); });
 els.loginCard.addEventListener('submit', doLogin);
 els.btnLogout.addEventListener('click', doLogout);
+els.btnUploadImg.addEventListener('click', () => els.fileImg.click());
+els.btnUploadAtt.addEventListener('click', () => els.fileAtt.click());
+els.fileImg.addEventListener('change', (e) => {
+  uploadFile(e.target.files[0], 'image');
+  e.target.value = '';
+});
+els.fileAtt.addEventListener('change', (e) => {
+  uploadFile(e.target.files[0], 'att');
+  e.target.value = '';
+});
 
 let searchTimer;
 els.search.addEventListener('input', () => {

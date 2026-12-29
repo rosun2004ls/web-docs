@@ -7,6 +7,7 @@
 - 📋 列出全部文档（按更新时间倒序，带标题、摘要、时间）
 - 🔍 按标题 / 内容关键字搜索
 - ✏️ 浏览器内新建、编辑 Markdown
+- 🖼 上传图片、📎 插入附件（自动存到 `docs/images`、`docs/attachments`）
 - 💾 保存到服务器磁盘（一个文档一个 `.md` 文件，纯文本可直接备份）
 - 🗑️ 删除文档
 - 🔐 账号密码登录（Session 鉴权，未登录无法访问文档接口）
@@ -56,12 +57,15 @@ web-docs/
 | POST   | `/api/login`        | 登录，JSON：`username`, `password` |
 | POST   | `/api/logout`       | 退出登录                        |
 | GET    | `/api/me`          | 查询当前登录态                  |
+| POST   | `/api/upload`      | 上传图片 / 附件（需登录，multipart 字段 `file`），返回 `url`、`name` |
 | GET    | `/api/docs`         | 列出全部文档；`?search=关键字`（需登录） |
 | GET    | `/api/docs/{name}`  | 读取单篇文档内容（需登录）       |
 | POST   | `/api/docs`         | 新建或覆盖保存（需登录，JSON：`name`, `content`） |
 | DELETE | `/api/docs/{name}`  | 删除文档（需登录）              |
 
 除 `login / logout / me` 外，其余接口未登录一律返回 `401`。
+
+**上传说明**：图片支持 `png/jpg/jpeg/gif/webp`，附件支持 `pdf/zip/rar/xls/xlsx/csv/mp4`；应用层上限 10MB。若需传更大文件，还要调大 PHP 的 `upload_max_filesize` 和 `post_max_size`。上传文件用随机 ASCII 文件名落盘，避免中文文件名问题。
 
 示例：
 
