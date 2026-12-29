@@ -60,6 +60,7 @@ function wd_sanitize_name($raw)
 function wd_resolve_file($name)
 {
     $docsDir = DOCS_DIR;
+    $name = preg_replace('/\.md$/i', '', $name);
     $file = $docsDir . DIRECTORY_SEPARATOR . $name . '.md';
     $realDir = realpath($docsDir);
     if ($realDir === false) {
