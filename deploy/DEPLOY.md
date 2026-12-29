@@ -1,6 +1,8 @@
 # web-docs 阿里云部署指南
 
 > 自托管 Markdown 笔记，Node 零依赖，PM2 守护 + Nginx 反向代理。
+>
+> **老旧系统（Ubuntu 14.04 等 EOL 系统）**：请改用 [DEPLOY-ubuntu1404.md](./DEPLOY-ubuntu1404.md)（Node 16 + 归档源 + upstart 常驻）。
 
 ## 一、服务器准备（阿里云 ECS）
 
