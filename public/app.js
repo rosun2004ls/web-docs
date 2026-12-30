@@ -64,6 +64,21 @@ function toast(msg, ms = 1800) {
   toast._t = setTimeout(() => els.toast.classList.add('hidden'), ms);
 }
 
+/** 是否为窄屏（手机）视图，与 CSS 断点 720px 保持一致。 */
+function isMobile() {
+  return window.matchMedia('(max-width: 720px)').matches;
+}
+
+/** 进入文档视图（移动端隐藏列表）。 */
+function enterDocView() {
+  els.app.classList.add('doc-open');
+}
+
+/** 返回列表视图（移动端隐藏主区）。 */
+function exitDocToList() {
+  els.app.classList.remove('doc-open');
+}
+
 // ---------- 主题（深色/浅色） ----------
 function applyTheme(t) {
   document.documentElement.setAttribute('data-theme', t);
@@ -179,9 +194,9 @@ async function checkAuth() {
   }
 }
 
-/** 列表加载后默认打开第一篇。 */
+/** 列表加载后默认打开第一篇（手机端停留在列表，由用户自行点开）。 */
 async function openFirst() {
-  if (state.docs.length) await openDoc(state.docs[0].name);
+  if (state.docs.length && !isMobile()) await openDoc(state.docs[0].name);
 }
 
 async function doLogin(e) {
@@ -211,6 +226,7 @@ async function doLogout() {
   }
   state.current = null;
   state.docs = [];
+  exitDocToList();
   showLogin();
 }
 
@@ -439,6 +455,7 @@ async function openDoc(name) {
   els.title.value = data.name;
   showEdit();
   refreshActive();
+  enterDocView();
 }
 
 function renderView() {
@@ -488,6 +505,7 @@ async function newDoc() {
     els.title.value = name;
     setQuillHTML(content);
     showEdit();
+    enterDocView();
     await loadList();
   } catch (err) {
     state.saving = false;
@@ -546,6 +564,7 @@ async function deleteDoc() {
     setQuillHTML('');
     els.rendered.innerHTML = '';
     await loadList();
+    if (isMobile()) exitDocToList();
     showView();
   } catch (err) {
     toast(err.message);
@@ -560,7 +579,11 @@ els.btnDelete.addEventListener('click', deleteDoc);
 els.btnTheme.addEventListener('click', toggleTheme);
 els.btnBack.addEventListener('click', async () => {
   await flushSave();
-  showView();
+  if (isMobile()) {
+    exitDocToList();
+  } else {
+    showView();
+  }
   loadList();
 });
 els.loginCard.addEventListener('submit', doLogin);

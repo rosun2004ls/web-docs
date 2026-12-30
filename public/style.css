@@ -406,9 +406,36 @@ button.ghost { background: var(--panel); }
   margin-top: 40px;
 }
 
-/* 窄屏适配 */
+/* 窄屏（手机）：列表 / 文档双视图切换 */
 @media (max-width: 720px) {
   body { flex-direction: column; }
-  .sidebar { width: 100%; min-width: 0; height: 42%; border-right: none; border-bottom: 1px solid var(--border); }
-  .main-bar { flex-wrap: wrap; }
+  .app { position: relative; overflow: hidden; }
+
+  .sidebar,
+  .main {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    min-width: 0;
+  }
+  .sidebar { border-right: none; border-bottom: 1px solid var(--border); }
+
+  /* 未打开文档：只显示列表；打开文档：只显示主区 */
+  .app:not(.doc-open) .main { display: none; }
+  .app.doc-open .sidebar { display: none; }
+
+  .brand { margin-bottom: 10px; gap: 6px; }
+  .brand-name { font-size: 16px; }
+  .toolbar { flex-direction: row; align-items: center; }
+  #search { flex: 1; min-width: 0; }
+
+  .main-bar { padding: 10px 12px; gap: 8px; flex-wrap: wrap; }
+  .title-input { font-size: 16px; padding: 6px 4px; }
+  .pane { padding: 16px 14px; }
+
+  .ql-toolbar.ql-snow { flex-wrap: wrap; row-gap: 4px; }
+  #editor .ql-editor { font-size: 16px; }
+
+  .login-card { padding: 26px 20px; }
+  .toast { bottom: 20px; max-width: calc(100% - 40px); text-align: center; }
 }
